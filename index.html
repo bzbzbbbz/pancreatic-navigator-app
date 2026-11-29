@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pancreatic Cancer Navigator · Claude Opus 5.5 with vs. without RAG</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --muted: #667085; --line: #e3e6eb;
+    --base: #6b7280; --rag: #0f766e; --rag-soft: #e6f4f2; --user: #eef0f4;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+         background: var(--bg); color: var(--ink); display: flex; flex-direction: column; }
+  header { padding: 14px 24px 8px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .hdr-right { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+  button { font: inherit; cursor: pointer; border-radius: 9px; border: 0; }
+  #new { background: #fff; border: 1px solid var(--line); padding: 5px 12px; color: var(--ink); }
+  #new:hover { border-color: #a5b4fc; }
+
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 24px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
+  .panel-head { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .panel h2 { margin: 0; font-size: 15px; }
+  .panel .tag { font-size: 12px; color: var(--muted); }
+  .thread { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .empty { color: #98a2b3; margin: auto; text-align: center; font-size: 14px; max-width: 320px; }
+
+  .msg { max-width: 92%; }
+  .msg.user { align-self: flex-end; background: var(--user); padding: 8px 13px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
+  .msg.bot { align-self: flex-start; }
+  .msg.bot p { margin: 0 0 .6em; } .msg.bot p:last-child { margin-bottom: 0; }
+  .msg.bot ul, .msg.bot ol { margin: 0 0 .6em; padding-left: 1.3em; }
+  .stats { font-size: 11.5px; color: #98a2b3; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .placeholder { color: #98a2b3; }
+  .cite { background: var(--rag-soft); color: var(--rag); font-weight: 600; padding: 0 4px; border-radius: 4px; font-size: 12.5px; cursor: pointer; }
+  .typing::after { content: "▍"; color: #98a2b3; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .err { color: #b42318; }
+
+  details.sources { margin-top: 6px; }
+  details.sources summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--rag); }
+  .hit { margin-top: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+  .hit.flash { outline: 2px solid var(--rag); }
+  .hit-top { display: flex; gap: 8px; align-items: baseline; }
+  .hit-id { font-weight: 700; color: var(--rag); }
+  .hit-q { font-weight: 600; }
+  .hit-score { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .hit-topic { font-size: 11.5px; color: var(--muted); }
+  .hit-a { margin-top: 3px; color: #344054; }
+  .hit-src { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+
+  footer { padding: 10px 24px 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .chip { background: #fff; border: 1px solid var(--line); padding: 3px 10px; font-size: 12.5px; color: #344054; border-radius: 999px; }
+  .chip:hover { border-color: #a5b4fc; }
+  form { display: flex; gap: 10px; }
+  textarea { flex: 1; resize: none; height: 54px; padding: 12px 14px; font: inherit;
+             border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  textarea:focus { outline: 2px solid #c4b5fd; border-color: transparent; }
+  #go { padding: 0 22px; background: var(--ink); color: #fff; font-weight: 600; }
+  #go:disabled { opacity: .45; cursor: default; }
+  .warn { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+  #gate { position: fixed; inset: 0; background: rgba(246,247,249,.97); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #gate form { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 26px; width: 340px; display: flex; flex-direction: column; gap: 10px; }
+  #gate input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  #gate button { padding: 10px; background: var(--ink); color: #fff; font-weight: 600; }
+  #gate .gerr { color: #b42318; font-size: 13px; min-height: 18px; }
+</style>
+</head>
+<body>
+<div id="gate"><form id="gate-f">
+  <strong>Enter access code</strong>
+  <span class="sub">This demo uses a paid API, so access is limited to invited people.</span>
+  <input id="gate-code" autocomplete="off" placeholder="Access code">
+  <div class="gerr" id="gate-err"></div>
+  <button type="submit">Continue</button>
+</form></div>
+<header>
+  <div>
+    <h1>Pancreatic Cancer Navigator · Claude Opus 5.5: without vs. with RAG</h1>
+    <div class="sub" id="info">Loading model info…</div>
+  </div>
+  <div class="hdr-right">
+    <label>Retrieved entries (k): <select id="k"><option>3</option><option selected>5</option><option>8</option></select></label>
+    <button id="new" type="button">+ New chat</button>
+  </div>
+</header>
+
+<div class="grid">
+  <section class="panel" id="p-base">
+    <div class="panel-head"><span class="dot" style="background:var(--base)"></span>
+      <h2>Opus 5.5 only</h2><span class="tag">no retrieval</span></div>
+    <div class="thread"></div>
+  </section>
+  <section class="panel" id="p-rag">
+    <div class="panel-head"><span class="dot" style="background:var(--rag)"></span>
+      <h2>Opus 5.5 + RAG</h2><span class="tag">Navigator 1,000 Q&amp;A</span></div>
+    <div class="thread"></div>
+  </section>
+</div>
+
+<footer>
+  <div class="chips" id="chips"></div>
+  <form id="f">
+    <textarea id="q" placeholder="Message both models… (Enter to send, Shift+Enter for new line)"></textarea>
+    <button id="go" type="submit">Send</button>
+  </form>
+  <div class="warn">Same model (Claude Opus 5.5), same instructions, same settings. Each side keeps its own conversation; the RAG side also retrieves Navigator entries for every message. Research demo, not medical advice. Do not enter personal health details. Navigator entries are marked as awaiting clinical approval.</div>
+</footer>
+
+<script>
+const EXAMPLES = [
+  "I just got diagnosed with pancreatic cancer. What are my options?",
+  "When is a PET scan useful?",
+  "Should I have chemotherapy before surgery if my tumor is resectable?",
+  "What is FOLFIRINOX and what side effects should I expect?",
+  "Do I need genetic testing if I have pancreatic cancer?",
+  "How do I take pancreatic enzyme capsules?",
+];
+const STORE = "navigator-opus-chat-v1";
+let CODE = localStorage.getItem("navigator-opus-code") || "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// Each side has its own history: [{role, content, hits?, stats?}]
+let chat = loadChat();
+function loadChat() {
+  try { const c = JSON.parse(localStorage.getItem(STORE)); if (c && c.base && c.rag) return c; } catch {}
+  return { base: [], rag: [] };
+}
+const save = () => localStorage.setItem(STORE, JSON.stringify(chat));
+
+function md(src) {   // tiny markdown renderer: paragraphs, lists, bold, italics, headings, [Q#] citations
+  const inline = t => esc(t)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/\[(Q\d+(?:\s*,\s*Q?\d+)*)\]/g, (m, ids) =>
+      ids.split(/\s*,\s*/).map(id => { const n = id.replace(/^Q?/, ""); return `<span class="cite" data-id="${n}">Q${n}</span>`; }).join(" "));
+  let html = "", list = null;
+  for (const line of src.split("\n")) {
+    const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/);
+    const want = ul ? "ul" : ol ? "ol" : null;
+    if (list && want !== list) { html += `</${list}>`; list = null; }
+    if (want) { if (!list) { html += `<${want}>`; list = want; } html += `<li>${inline((ul || ol)[1])}</li>`; continue; }
+    const h = line.match(/^#{1,4}\s+(.*)/);
+    if (h) html += `<p><strong>${inline(h[1])}</strong></p>`;
+    else if (line.trim()) html += `<p>${inline(line)}</p>`;
+  }
+  if (list) html += `</${list}>`;
+  return html;
+}
+
+function hitsHtml(hits, turn) {
+  return `<details class="sources"><summary>Retrieved entries (${hits.length})</summary>` + hits.map(h => `
+    <div class="hit" data-turn="${turn}" data-id="${h.id}">
+      <div class="hit-top"><span class="hit-id">Q${h.id}</span><span class="hit-q">${esc(h.question)}</span>
+        <span class="hit-score">sim ${h.score.toFixed(3)}</span></div>
+      <div class="hit-topic">${esc(h.topic)}</div>
+      <div class="hit-a">${esc(h.answer)}</div>
+      <div class="hit-src">${esc(h.sources)}</div>
+    </div>`).join("") + `</details>`;
+}
+
+function msgEl(side, m, turn) {
+  const el = document.createElement("div");
+  el.className = "msg " + (m.role === "user" ? "user" : "bot");
+  el.dataset.turn = turn;
+  if (m.role === "user") el.textContent = m.content;
+  else fillBot(el, side, m, turn, false);
+  return el;
+}
+function fillBot(el, side, m, turn, typing) {
+  const body = m.error ? `<p class="err">${m.error}</p>`
+             : m.content ? md(m.content) : `<span class="placeholder">${esc(m.status || "Queued…")}</span>`;
+  el.innerHTML = `<div class="${typing ? "typing" : ""}">${body}</div>` +
+    (m.stats ? `<div class="stats">${esc(m.stats)}</div>` : "") +
+    (side === "rag" && m.hits ? hitsHtml(m.hits, turn) : "");
+}
+
+function renderAll() {
+  for (const side of ["base", "rag"]) {
+    const th = $(`#p-${side} .thread`);
+    th.innerHTML = "";
+    if (!chat[side].length) th.innerHTML = `<div class="empty">${side === "base"
+      ? "Claude Opus 5.5 answers from its own training only."
+      : "This side searches the 1,000 Navigator entries for every message and cites them like [Q30]."}</div>`;
+    chat[side].forEach((m, i) => th.appendChild(msgEl(side, m, i)));
+    th.scrollTop = th.scrollHeight;
+  }
+  $("#chips").style.display = chat.base.length ? "none" : "flex";
+}
+
+async function run(side, question, k) {
+  const history = chat[side].filter(m => m.content && !m.error).map(({ role, content }) => ({ role, content }));
+  chat[side].push({ role: "user", content: question });
+  const m = { role: "assistant", content: "" };
+  chat[side].push(m);
+  const turn = chat[side].length - 1;
+  const th = $(`#p-${side} .thread`);
+  th.querySelector(".empty")?.remove();
+  th.appendChild(msgEl(side, chat[side][turn - 1], turn - 1));
+  const el = msgEl(side, m, turn); th.appendChild(el);
+  const stick = () => { th.scrollTop = th.scrollHeight; };
+  stick();
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, mode: side, k, history, code: CODE }) });
+    if (!res.ok) {
+      let msg = `server returned ${res.status}`;
+      try { msg = (await res.json()).error || msg; } catch {}
+      if (res.status === 401) showGate(msg);
+      throw new Error("API:" + msg);
+    }
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const ev = JSON.parse(buf.slice(0, nl)); buf = buf.slice(nl + 1);
+        const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+        if (ev.type === "sources") m.hits = ev.hits;
+        else if (ev.type === "status") m.status = ev.text;
+        else if (ev.type === "token") m.content += ev.text;
+        else if (ev.type === "done") {
+          const total = ((performance.now() - t0) / 1000).toFixed(1);
+          m.stats = `${ev.tokens} out tok · prompt ${ev.prompt_tokens} tok · ${total}s · ≈$${ev.cost_usd.toFixed(4)}` + (ev.model && !ev.model.startsWith("claude-opus-5-5") ? ` · answered by ${ev.model} (fallback)` : "") + (ev.truncated ? " · cut off at length limit" : "");
+        } else if (ev.type === "error") m.error = "Error: " + esc(ev.message);
+        fillBot(el, side, m, turn, ev.type === "token");
+        if (nearBottom) stick();
+      }
+    }
+  } catch (e) {
+    m.error = String(e).includes("Failed to fetch")
+      ? "Can't reach the server. Please try again in a moment."
+      : String(e).includes("API:") ? esc(String(e).split("API:")[1]) : "Request failed: " + esc(String(e));
+  }
+  fillBot(el, side, m, turn, false);
+  save();
+}
+
+let busy = false;
+async function send() {
+  const question = $("#q").value.trim();
+  if (!question || busy) return;
+  busy = true; $("#go").disabled = true; $("#q").value = "";
+  $("#chips").style.display = "none";
+  // Both requests go out together; the server's single GPU worker answers them in turn.
+  await Promise.all([run("base", question, +$("#k").value), run("rag", question, +$("#k").value)]);
+  busy = false; $("#go").disabled = false; $("#q").focus();
+}
+
+$("#f").addEventListener("submit", e => { e.preventDefault(); send(); });
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+$("#new").addEventListener("click", () => { if (busy) return; chat = { base: [], rag: [] }; save(); renderAll(); $("#q").focus(); });
+$("#chips").innerHTML = EXAMPLES.map(x => `<button class="chip" type="button">${esc(x)}</button>`).join("");
+$("#chips").addEventListener("click", e => { if (e.target.classList.contains("chip")) { $("#q").value = e.target.textContent; send(); } });
+document.addEventListener("click", e => {          // click a [Q#] citation to open that entry under the same answer
+  const c = e.target.closest(".cite"); if (!c) return;
+  const msg = c.closest(".msg"); const box = msg?.querySelector(".sources"); if (!box) return;
+  box.open = true;
+  const el = box.querySelector(`.hit[data-id="${c.dataset.id}"]`);
+  if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1500); }
+});
+fetch("/api/info").then(r => r.json()).then(i => {
+  $("#info").textContent = `LLM: ${i.llm} (effort ${i.effort}) · Retrieval: ${i.embedder} over ${i.entries} Navigator Q&A entries`;
+  if (i.needs_code && !CODE) showGate();
+}).catch(() => { $("#info").innerHTML = '<span class="err">Server not reachable.</span>'; });
+function showGate(msg) { $("#gate").style.display = "flex"; $("#gate-err").textContent = msg || ""; $("#gate-code").focus(); }
+$("#gate-f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const code = $("#gate-code").value.trim();
+  const r = await fetch("/api/check_code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }).then(r => r.json());
+  if (r.ok) { CODE = code; localStorage.setItem("navigator-opus-code", code); $("#gate").style.display = "none"; $("#q").focus(); }
+  else $("#gate-err").textContent = "That code isn't right.";
+});
+renderAll();
+</script>
+</body>
+</html>

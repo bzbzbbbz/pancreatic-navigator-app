@@ -1,0 +1,8 @@
+.env
+spend.json
+server.log
+__pycache__/
+model/
+data/embeddings.npy
+server_sentence_transformers_v1.py
+data/

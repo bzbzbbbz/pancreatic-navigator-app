@@ -1,0 +1,6 @@
+anthropic>=2.14
+fastapi
+uvicorn
+numpy
+onnxruntime
+tokenizers
